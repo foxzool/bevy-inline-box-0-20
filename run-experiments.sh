@@ -5,12 +5,17 @@ root="$(cd "$(dirname "$0")" && pwd)"
 cd "$root"
 chmod +x "$root/run-step.sh" "$root/citation-lock.sh"
 
+failed=0
 run() {
   local name="$1"
   shift
   echo "===== $name ====="
   bash "$root/run-step.sh" "$name" "$root" "$@"
-  echo "===== $name exit=$? ====="
+  local rc=$?
+  echo "===== $name exit=$rc ====="
+  if [ "$rc" -ne 0 ]; then
+    failed=$((failed + 1))
+  fi
 }
 
 run 01-cargo-tree-bevy cargo tree -i bevy
@@ -28,8 +33,12 @@ probe() {
 }
 
 probe 05-item1-official-metrics --item 1 --frames 18 --case default
+# xwininfo only lists X11 windows. Force the X11 backend so a Wayland session
+# does not open a native window this loop cannot see. Needs DISPLAY.
 run 06-item1-official-example bash -c '
   set +e
+  export WINIT_UNIX_BACKEND=x11
+  echo "OBS official_backend=WINIT_UNIX_BACKEND=x11 reason=xwininfo only sees X11 windows"
   cargo run --example inline_image &
   pid=$!
   echo "OBS official_example_pid=$pid"
@@ -88,4 +97,8 @@ probe 21-item10-textspan-child --item 10 --frames 14 --case child --with-sprite
 probe 22-item11-pick-box --item 11 --frames 14 --case box
 probe 23-item11-pick-glyph --item 11 --frames 14 --case glyph
 
-echo "OBS run_experiments_finished"
+echo "OBS run_experiments_finished failed=$failed"
+if [ "$failed" -ne 0 ]; then
+  exit 1
+fi
+exit 0

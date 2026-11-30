@@ -29,13 +29,15 @@ Bevy 0.20.1 `InlineBox` / `InlineImage` 的可运行实验仓。对照 wiki 研�
 | `run-experiments.sh` | 按顺序跑下面的 01–23 |
 | `citation-lock.sh` | 第 12 项：本地 blob 与 bevy.org / GitHub API 对照 |
 
-`run-step.sh` 在未设置 `RUSTUP_TOOLCHAIN` 且本机有 1.99.0 时选用它，不改 rustup 默认工具链。Bevy 0.20.1 的 `rust-version` 是 1.97.1。
+`run-step.sh` 在未设置 `RUSTUP_TOOLCHAIN` 且本机有 1.99.0 时选用它，不改 rustup 默认工具链。Bevy 0.20.1 的 `rust-version` 是 1.97.1。它不设置 `VK_DRIVER_FILES`，也不把 `LIBGL_ALWAYS_SOFTWARE` 设成 1。有硬件 GPU 的机器直接 `bash run-experiments.sh`。要复现这次 lavapipe 日志，加 `INLINE_SOFTWARE=1`（脚本才会指向 `lvp_icd.json`）。
 
-探针默认关掉 `PipelinedRenderingPlugin`（`--no-pipeline`）。这次机器上的对照见 `logs/smoke-item5.log`（默认管线，截图像素全 0）和 `logs/smoke-nopipe.log`（关掉之后出现白色字形）。官方例子进程不加这个开关。
+下面 §6 表里的日志是改这几处之前打的：那些日志头里的 `VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json` 和 `LIBGL_ALWAYS_SOFTWARE=1` 来自当时的包装脚本。像素结论仍然只描述那些文件。
+
+探针默认关掉 `PipelinedRenderingPlugin`（`--no-pipeline`）。这次机器上的对照见 `logs/smoke-item5.log`（默认管线，截图像素全 0）和 `logs/smoke-nopipe.log`（关掉之后出现白色字形）。官方例子进程不加这个开关。第 06 步设置 `WINIT_UNIX_BACKEND=x11`，因为 `xwininfo` 看不到原生 Wayland 窗口。`--no-render` 会直接以退出码 1 拒绝：那个插件组合缺 `Assets<Mesh>`，会在布局系统里 panic。截图没写成、或 25 秒内没读回时，探针以非 0 退出。`run-experiments.sh` 会跑完所有步骤；任一步非 0，脚本最后退出 1。
 
 ## 复现
 
-这次日志的环境：rustc **1.99.0**（b940084d7 2026-09-28），cargo 1.99.0，`DISPLAY=:1`，没有 `/dev/dri`，Vulkan 软件适配器 `llvmpipe (LLVM 20.1.2, 256 bits)` / Mesa 25.2.8。有 GPU 的机器（例如 zool-gtr，rustc 1.99.0，`/dev/dri` 存在）用同一组命令重跑即可；不要沿用本页的像素结论。
+这次日志的环境：rustc **1.99.0**（b940084d7 2026-09-28），cargo 1.99.0，`DISPLAY=:1`，没有 `/dev/dri`，Vulkan 软件适配器 `llvmpipe (LLVM 20.1.2, 256 bits)` / Mesa 25.2.8。有 GPU 的机器（例如 zool-gtr，rustc 1.99.0，`/dev/dri` 存在）用下面的命令重跑，不要设 `INLINE_SOFTWARE`，也不要沿用本页的像素结论。
 
 Linux 上 Bevy 默认 features 会编 wayland，即使窗口走 X11 也需要：
 

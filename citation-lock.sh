@@ -14,7 +14,8 @@ echo "OBS local_logo_sha256 $(sha256sum assets/branding/bevy_logo_dark.png)"
 echo "OBS local_bird_git_blob $(git hash-object assets/branding/bevy_bird_dark.png)"
 echo "OBS local_bird_sha256 $(sha256sum assets/branding/bevy_bird_dark.png)"
 
-page="/tmp/bevy-inline-image-example-page.html"
+page="$(mktemp "${TMPDIR:-/tmp}/bevy-inline-image-example-page.XXXXXX")"
+trap 'rm -f "$page"' EXIT
 code="$(curl -fsSL -A "bevy-inline-box-0-20" -o "$page" -w "%{http_code}" "https://bevy.org/examples/ui-user-interface/inline-image/" || true)"
 echo "OBS example_page_url https://bevy.org/examples/ui-user-interface/inline-image/"
 echo "OBS example_page_http $code"

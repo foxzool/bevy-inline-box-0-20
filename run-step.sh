@@ -17,10 +17,14 @@ export CARGO_TARGET_DIR="$root/target"
 export TZ=Asia/Shanghai
 export RUST_BACKTRACE="${RUST_BACKTRACE:-1}"
 export DISPLAY="${DISPLAY:-:1}"
-export LIBGL_ALWAYS_SOFTWARE="${LIBGL_ALWAYS_SOFTWARE:-1}"
-export WGPU_BACKEND="${WGPU_BACKEND:-vulkan}"
-if [ -z "${VK_DRIVER_FILES:-}" ] && [ -f /usr/share/vulkan/icd.d/lvp_icd.json ]; then
-  export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
+# Do not pin a Vulkan ICD or force software GL. A machine with a hardware GPU
+# should be free to pick it. Set INLINE_SOFTWARE=1 to reproduce the lavapipe run.
+if [ "${INLINE_SOFTWARE:-}" = "1" ]; then
+  export LIBGL_ALWAYS_SOFTWARE=1
+  export WGPU_BACKEND="${WGPU_BACKEND:-vulkan}"
+  if [ -z "${VK_DRIVER_FILES:-}" ] && [ -f /usr/share/vulkan/icd.d/lvp_icd.json ]; then
+    export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
+  fi
 fi
 
 {
@@ -30,7 +34,7 @@ fi
   echo "# toolchain: $(rustc -V) | $(cargo -V)"
   echo "# env: RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-<unset>} CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS RUST_BACKTRACE=$RUST_BACKTRACE"
   echo "# display: DISPLAY=${DISPLAY:-<unset>} WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-<unset>}"
-  echo "# gpu: WGPU_BACKEND=$WGPU_BACKEND LIBGL_ALWAYS_SOFTWARE=$LIBGL_ALWAYS_SOFTWARE VK_DRIVER_FILES=${VK_DRIVER_FILES:-<unset>}"
+  echo "# gpu: WGPU_BACKEND=${WGPU_BACKEND:-<unset>} LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-<unset>} VK_DRIVER_FILES=${VK_DRIVER_FILES:-<unset>} INLINE_SOFTWARE=${INLINE_SOFTWARE:-<unset>}"
   if [ -e /dev/dri ]; then
     echo "# dri: $(ls /dev/dri | tr '\n' ' ')"
   else

@@ -46,6 +46,7 @@ struct FrameTick(u32);
 #[derive(Resource, Default)]
 struct ShotState {
     saved: bool,
+    failed: bool,
     requested_at: Option<f32>,
 }
 
@@ -72,6 +73,10 @@ struct Samples(Vec<SamplePt>);
 
 fn main() -> AppExit {
     let cfg = parse_args();
+    if !cfg.render {
+        obs!("OBS no_render_rejected --no-render is not supported; the headless plugin set is missing Assets<Mesh> and panics. Run with the renderer. Zero-size images stay MAIN_WORLD-only so they are not uploaded.");
+        return AppExit::error();
+    }
     obs!(
         "OBS probe_start item={} case={} frames={} shot_frame={} render={} pipeline={} window_scale={} ui_scale={} sprite={} shot={}",
         cfg.item,
@@ -205,42 +210,18 @@ fn make_window(cfg: &Cfg) -> Window {
 }
 
 fn add_plugins(app: &mut App, cfg: &Cfg, window: Window) {
-    if cfg.render {
-        let mut group = DefaultPlugins
-            .set(WindowPlugin {
-                primary_window: Some(window),
-                ..default()
-            })
-            .build();
-        if !cfg.pipeline {
-            group = group.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
-            obs!("OBS plugin_note=disabled PipelinedRenderingPlugin");
-        }
-        app.add_plugins(group);
-        obs!("OBS plugins=DefaultPlugins");
-    } else {
-        app.add_plugins((
-            bevy::log::LogPlugin::default(),
-            bevy::app::TaskPoolPlugin::default(),
-            bevy::time::TimePlugin,
-            bevy::transform::TransformPlugin,
-            bevy::input::InputPlugin,
-            bevy::window::WindowPlugin {
-                primary_window: Some(window),
-                ..default()
-            },
-            bevy::a11y::AccessibilityPlugin,
-            bevy::asset::AssetPlugin::default(),
-            bevy::winit::WinitPlugin::default(),
-            bevy::image::ImagePlugin::default(),
-            bevy::camera::CameraPlugin,
-            bevy::sprite::SpritePlugin,
-            bevy::text::TextPlugin,
-            bevy::ui::UiPlugin,
-            bevy::picking::DefaultPickingPlugins,
-        ));
-        obs!("OBS plugins=no-render (Window+Winit+Ui+Text+Sprite+Image, no RenderPlugin)");
+    let mut group = DefaultPlugins
+        .set(WindowPlugin {
+            primary_window: Some(window),
+            ..default()
+        })
+        .build();
+    if !cfg.pipeline {
+        group = group.disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>();
+        obs!("OBS plugin_note=disabled PipelinedRenderingPlugin");
     }
+    app.add_plugins(group);
+    obs!("OBS plugins=DefaultPlugins");
 }
 
 fn print_png_file_sizes() {
@@ -312,17 +293,22 @@ fn exit_after(
         return;
     }
     let waited = shot.requested_at.map(|t| time.elapsed_secs() - t);
-    let shot_ok = !cfg.render || shot.saved;
     // Lavapipe map_async can finish seconds after the request. Frames themselves are cheap,
     // so a frame-count grace exits before the readback is sent.
     let give_up = waited.is_some_and(|secs| secs > 25.0);
-    let never_requested = cfg.render && shot.requested_at.is_none() && frame.0 > cfg.shot_frame.saturating_add(30);
-    if shot_ok || give_up || never_requested {
+    let never_requested = shot.requested_at.is_none() && frame.0 > cfg.shot_frame.saturating_add(30);
+    if shot.saved {
         obs!(
-            "OBS exit frame={} shot_saved={} waited={waited:?} render={}",
-            frame.0, shot.saved, cfg.render
+            "OBS exit frame={} shot_saved=true waited={waited:?} render={}",
+            frame.0, cfg.render
         );
         exit.write(AppExit::Success);
+    } else if shot.failed || give_up || never_requested {
+        obs!(
+            "OBS exit frame={} shot_saved=false shot_failed={} give_up={give_up} never_requested={never_requested} waited={waited:?} render={}",
+            frame.0, shot.failed, cfg.render
+        );
+        exit.write(AppExit::error());
     }
 }
 
@@ -429,16 +415,24 @@ fn on_screenshot(
                 let _ = std::fs::create_dir_all(parent);
             }
             match dynamic.save(&cfg.shot) {
-                Ok(()) => obs!("OBS screenshot_saved path={}", cfg.shot),
-                Err(err) => obs!("OBS screenshot_save_error path={} err={err}", cfg.shot),
-            }
-            if let Ok(out) = std::process::Command::new("sha256sum").arg(&cfg.shot).output() {
-                obs!("OBS screenshot_sha {}", String::from_utf8_lossy(&out.stdout).trim());
+                Ok(()) => {
+                    obs!("OBS screenshot_saved path={}", cfg.shot);
+                    if let Ok(out) = std::process::Command::new("sha256sum").arg(&cfg.shot).output() {
+                        obs!("OBS screenshot_sha {}", String::from_utf8_lossy(&out.stdout).trim());
+                    }
+                    state.saved = true;
+                }
+                Err(err) => {
+                    obs!("OBS screenshot_save_error path={} err={err}", cfg.shot);
+                    state.failed = true;
+                }
             }
         }
-        Err(err) => obs!("OBS screenshot_decode_error {err}"),
+        Err(err) => {
+            obs!("OBS screenshot_decode_error {err}");
+            state.failed = true;
+        }
     }
-    state.saved = true;
 }
 
 fn insert_delayed(
