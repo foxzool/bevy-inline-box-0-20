@@ -1,0 +1,20 @@
+[package]
+name = "bevy-inline-box-0-20"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Bevy 0.20.1 InlineBox / InlineImage experiment harness"
+rust-version = "1.97.1"
+
+[dependencies]
+bevy = "=0.20.1"
+image = { version = "=0.25.2", default-features = false, features = ["png"] }
+
+[[example]]
+name = "inline_image"
+path = "examples/inline_image.rs"
+
+[[example]]
+name = "probe"
+path = "examples/probe/main.rs"
